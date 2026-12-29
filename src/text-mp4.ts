@@ -93,13 +93,18 @@ export class Textin4Parser {
 
 export class TX3GParser {
   parseSample(sample: Sample) {
-    const stream = new DataStream(sample.data.buffer);
-    const size = stream.readUint16();
-    if (size === 0) {
-      // If size is 0, it indicates an empty text sample
+    const { data } = sample;
+    if (data.byteLength < 2) return;
+    const size = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint16(0);
+    if (size === 0 || size > data.byteLength - 2) {
+      // An empty or incomplete sample has no complete text to display.
       return;
     }
 
-    return stream.readString(size);
+    // 3GPP timed text uses UTF-8 unless a byte order mark indicates UTF-16.
+    const text = data.subarray(2, 2 + size);
+    if (text[0] === 0xfe && text[1] === 0xff) return new TextDecoder('utf-16be').decode(text);
+    if (text[0] === 0xff && text[1] === 0xfe) return new TextDecoder('utf-16le').decode(text);
+    return new TextDecoder().decode(text);
   }
 }

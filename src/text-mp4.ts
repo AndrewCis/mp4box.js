@@ -13,11 +13,15 @@ import { MP4BoxBuffer } from '#/mp4boxbuffer';
 export class VTTin4Parser {
   parseSample(data: TypedArray) {
     const cues: Array<Box> = [];
-    const stream = new MultiBufferStream(MP4BoxBuffer.fromArrayBuffer(data.buffer, 0));
+    // A sample may be a view into a buffer shared with other samples.
+    const buffer = new MP4BoxBuffer(data.byteLength);
+    new Uint8Array(buffer).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+    const stream = new MultiBufferStream(buffer);
 
     while (!stream.isEof()) {
       const cue = parseOneBox(stream, false);
-      if (cue.code === ErrorCode.OK && cue.box?.type === 'vttc') {
+      if (cue.code !== ErrorCode.OK) break;
+      if (cue.box?.type === 'vttc') {
         cues.push(cue.box);
       }
     }
@@ -42,6 +46,7 @@ export class VTTin4Parser {
     const cues = this.parseSample(data);
     let string = '';
     for (let i = 0; i < cues.length; i++) {
+      if (i > 0) string += '\r\n\r\n';
       const cueIn4 = cues[i];
       string += secToTimestamp(startTime) + ' --> ' + secToTimestamp(endTime) + '\r\n';
       // @ts-expect-error FIXME: which box should get a payl-property?
